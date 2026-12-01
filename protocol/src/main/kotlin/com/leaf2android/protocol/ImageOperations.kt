@@ -67,14 +67,16 @@ object ImageOperations {
     }
 
 
-        fun setZoom(path: String, zoom: ImageZoom, point: ImagePoint? = null): LeafCommand {
-        val image = imagePath(path)
-        val command = if (zoom == ImageZoom.FIT || point == null) {
-            "^<ImageFunction file_name=\"$image\" zoom=\"0\" />"
-        } else {
-            "^<ImageFunction file_name=\"$image\" zoom=\"${zoom.factor}\" XCoord=\"${point.x}\" YCoord=\"${point.y}\" />"
-        }
-        return LeafCommand(command)
+    fun setZoom(path: String, zoom: ImageZoom, point: ImagePoint? = null): LeafCommand {
+    val image = imagePath(path)
+    val command = if (zoom == ImageZoom.FIT || point == null) {
+        "^<ImageFunction file_name=\"$image\" zoom=\"no\" />"
+    } else {
+        "^<ImageFunction file_name=\"$image\" zoom=\"yes\" XCoord=\"${point.x}\" YCoord=\"${point.y}\" />"
+    }
+    return LeafCommand(command)
+}
+
     }
 
     /** Despite the vendor's `fstops` field name, both integers are image-click coordinates (caller 0x7a454). */
