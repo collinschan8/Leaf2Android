@@ -255,12 +255,14 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
                             move(bounded(z, ((old.x * fitW - cx) * ratio + cx + pan.x) / fitW,
                                 ((old.y * fitH - cy) * ratio + cy + pan.y) / fitH))
                         }
-                    }.pointerInput(photo.path, areaW, areaH, grayPicking, backZoomMode, focusMapping, backEnabled) {
-                        detectTapGestures(onDoubleTap = { point ->
-                            if (viewport.zoom > 1.1f) move(Viewport())
-                            else move(bounded(2f, -(point.x - areaW / 2) / fitW, -(point.y - areaH / 2) / fitH))
-                        }, onTap = { tapped ->
-                            if (backZoomMode && backEnabled) {
+                            }.pointerInput(photo.path, areaW, areaH, grayPicking, backZoomMode, focusMapping, backEnabled, session.controlsBusy) {
+            detectTapGestures(onDoubleTap = { point ->
+                if (viewport.zoom > 1.1f) move(Viewport())
+                else move(bounded(2f, -(point.x - areaW / 2) / fitW, -(point.y - areaH / 2) / fitH))
+            }, onTap = { tapped ->
+                if (session.controlsBusy) return@detectTapGestures
+                if (backZoomMode && backEnabled) {
+
                                 val current = bounded(viewport.zoom, viewport.x, viewport.y)
                                 val fraction = PhotoViewportGeometry(areaW.toDouble(), areaH.toDouble(), preview.bitmap.width, preview.bitmap.height,
                                     current.zoom.toDouble(), (current.x * fitW).toDouble(), (current.y * fitH).toDouble())
