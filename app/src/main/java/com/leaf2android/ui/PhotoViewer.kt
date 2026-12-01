@@ -205,50 +205,30 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
             val preview = loaded
             val zoomImage = if (backZoomMode) backZoomBitmap else null
             if (zoomImage != null) {
-                Box(Modifier.fillMaxSize().pointerInput(photo.path, lastFocusFraction, focusMapping) {
+                var zoomFullScreen by remember(photo.path) { mutableStateOf(false) }
+                Box(Modifier.fillMaxSize().pointerInput(photo.path, zoomFullScreen) {
                     detectTapGestures(
-                        onTap = { offset ->
-                            val mapping = focusMapping
-                            val prev = lastFocusFraction
-                            if (mapping != null && prev != null && size.width > 0 && size.height > 0) {
-                                val dx = ((offset.x / size.width) - 0.5).coerceIn(-0.5, 0.5) * 0.08
-                                val dy = ((offset.y / size.height) - 0.5).coerceIn(-0.5, 0.5) * 0.08
-                                val nextX = (prev.x + dx).coerceIn(0.0, 1.0)
-                                val nextY = (prev.y + dy).coerceIn(0.0, 1.0)
-                                val nextFraction = prev.copy(x = nextX, y = nextY)
-                                val point = mapping.protocolPoint(nextFraction)
-                                if (point != null) {
-                                    lastFocusFraction = nextFraction
-                                    repo.requestBackPreview(photo.path, ImageZoom.ONE, point, null, null)
-                                }
-                            }
-                        },
-                        onDoubleTap = {
-                            backZoomBitmap = null
-                        }
+                        onTap = { if (zoomFullScreen) zoomFullScreen = false else backZoomBitmap = null },
+                        onDoubleTap = { zoomFullScreen = !zoomFullScreen }
                     )
                 }, contentAlignment = Alignment.Center) {
-                    Image(
-                        zoomImage.asImageBitmap(),
-                        "1:1 Focus View",
-                        Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
-                    )
+                    Image(zoomImage.asImageBitmap(), "1:1 Focus View",
+                        if (zoomFullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                        contentScale = if (zoomFullScreen) ContentScale.Fit else ContentScale.Crop)
                     Surface(color = Color(0xB8222A20), shape = MaterialTheme.shapes.extraSmall, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
-                        Text(
-                            if (zoomImage.width < 1000 || zoomImage.height < 1000) {
-                                "1:1 裁切 ${zoomImage.width}×${zoomImage.height}（點擊微調／雙擊返回全圖）"
-                            } else {
-                                "1:1 裁切 ${zoomImage.width}×${zoomImage.height}"
-                            },
-                            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            color = Color(0xFFE3ECDC),
-                            style = MaterialTheme.typography.labelSmall
-                        )
+                   Text(
+                        if (zoomImage.width < 1000 || zoomImage.height < 1000) {
+                            "1:1 裁切 ${zoomImage.width}×${zoomImage.height}（機背回傳小圖）"
+                        } else {
+                            "1:1 裁切 ${zoomImage.width}×${zoomImage.height}"
+                        },
+                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = Color(0xFFE3ECDC),
+                        style = MaterialTheme.typography.labelSmall
+                    )
                     }
                 }
-            } else if (preview == null) {
-
+            } else if (preview == null)  {
                 Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (photo.cacheFile != null && loadError == null) CircularProgressIndicator(Modifier.size(24.dp))
                     else Text(loadError ?: if (connected) tr(R.string.requesting_preview_20b1e) else tr(R.string.this_preview_is_not_cached_connect_to_the_back_c43ff), color = Color(0xFFC7D4C1))
