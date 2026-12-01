@@ -75,7 +75,6 @@ object ImageOperations {
         "^<ImageFunction file_name=\"$image\" zoom=\"yes\" XCoord=\"${point.x}\" YCoord=\"${point.y}\" />"
     }
     return LeafCommand(command)
-}
 
     }
 
