@@ -204,31 +204,49 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
             .clip(MaterialTheme.shapes.medium).background(Color(0xFF080B08)).testTag("photo-canvas")) {
             val preview = loaded
             val zoomImage = if (backZoomMode) backZoomBitmap else null
-            if (zoomImage != null) {
-                var zoomFullScreen by remember(photo.path) { mutableStateOf(false) }
-                Box(Modifier.fillMaxSize().pointerInput(photo.path, zoomFullScreen) {
+        if (zoomImage != null) {
+                Box(Modifier.fillMaxSize().pointerInput(photo.path, lastFocusFraction, focusMapping) {
                     detectTapGestures(
-                        onTap = { if (zoomFullScreen) zoomFullScreen = false else backZoomBitmap = null },
-                        onDoubleTap = { zoomFullScreen = !zoomFullScreen }
+                        onTap = { offset ->
+                            val mapping = focusMapping
+                            val prev = lastFocusFraction
+                            if (mapping != null && prev != null && size.width > 0 && size.height > 0) {
+                                // 根據點擊在局部圖的方位（偏左/右、偏上/下），微調平移對焦點
+                                val dx = ((offset.x / size.width) - 0.5).coerceIn(-0.5, 0.5) * 0.08
+                                val dy = ((offset.y / size.height) - 0.5).coerceIn(-0.5, 0.5) * 0.08
+                                val nextX = (prev.xFraction + dx).coerceIn(0.0, 1.0)
+                                val nextY = (prev.yFraction + dy).coerceIn(0.0, 1.0)
+                                val nextFraction = NormalizedImagePoint(nextX, nextY)
+                                lastFocusFraction = nextFraction
+                                onRequestBackPreview(photo.path, ImageZoom.ONE, mapping.toImagePoint(nextFraction), null, null)
+                            }
+                        },
+                        onDoubleTap = {
+                            backZoomBitmap = null
+                        }
                     )
                 }, contentAlignment = Alignment.Center) {
-                    Image(zoomImage.asImageBitmap(), "1:1 Focus View",
-                        if (zoomFullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
-                        contentScale = if (zoomFullScreen) ContentScale.Fit else ContentScale.Crop)
-                    Surface(color = Color(0xB8222A20), shape = MaterialTheme.shapes.extraSmall, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
-                   Text(
-                        if (zoomImage.width < 1000 || zoomImage.height < 1000) {
-                            "1:1 裁切 ${zoomImage.width}×${zoomImage.height}（機背回傳小圖）"
-                        } else {
-                            "1:1 裁切 ${zoomImage.width}×${zoomImage.height}"
-                        },
-                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = Color(0xFFE3ECDC),
-                        style = MaterialTheme.typography.labelSmall
+                    Image(
+                        zoomImage.asImageBitmap(),
+                        "1:1 Focus View",
+                        Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
                     )
+                    Surface(color = Color(0xB8222A20), shape = MaterialTheme.shapes.extraSmall, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
+                        Text(
+                            if (zoomImage.width < 1000 || zoomImage.height < 1000) {
+                                "1:1 裁切 ${zoomImage.width}×${zoomImage.height}（點擊微調／雙擊返回全圖）"
+                            } else {
+                                "1:1 裁切 ${zoomImage.width}×${zoomImage.height}"
+                            },
+                            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            color = Color(0xFFE3ECDC),
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 }
-            } else if (preview == null)  {
+            } else if (preview == null) {
+
                 Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (photo.cacheFile != null && loadError == null) CircularProgressIndicator(Modifier.size(24.dp))
                     else Text(loadError ?: if (connected) tr(R.string.requesting_preview_20b1e) else tr(R.string.this_preview_is_not_cached_connect_to_the_back_c43ff), color = Color(0xFFC7D4C1))
