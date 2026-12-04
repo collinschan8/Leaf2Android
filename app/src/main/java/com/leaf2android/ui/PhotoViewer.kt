@@ -209,15 +209,24 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
 ) {
     val preview = loaded
     val zoomImage = if (backZoomMode) backZoomBitmap else null
+    var peakingColor by remember(photo.path) { mutableStateOf(PeakingColor.YELLOW) }
+    var peakingLevel by remember(photo.path) { mutableStateOf(PeakingLevel.MID) }
+
     if (zoomImage != null) {
         var zoomFullScreen by remember(photo.path) { mutableStateOf(false) }
         var showZoomBadge by remember(zoomImage) { mutableStateOf(true) }
+
+        val peakingBitmap = remember(zoomImage, peakingColor, peakingLevel) {
+            generateFocusPeakingBitmap(zoomImage, peakingColor, peakingLevel.threshold)
+        }
 
         LaunchedEffect(zoomImage) {
             showZoomBadge = true
             kotlinx.coroutines.delay(1500L)
             showZoomBadge = false
         }
+
+        val currentContentScale = if (zoomFullScreen) ContentScale.Crop else ContentScale.Fit
 
         Box(
             Modifier
@@ -230,15 +239,60 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
                 },
             contentAlignment = Alignment.Center
         ) {
-            Image(
+        Image(
                 bitmap = zoomImage.asImageBitmap(),
                 contentDescription = "1:1 Focus View",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = if (zoomFullScreen) ContentScale.Crop else ContentScale.Fit,
+                contentScale = currentContentScale,
                 filterQuality = androidx.compose.ui.graphics.FilterQuality.None
             )
 
-            androidx.compose.animation.AnimatedVisibility(
+        if (peakingBitmap != null) {
+                Image(
+                    bitmap = peakingBitmap.asImageBitmap(),
+                    contentDescription = "Focus Peaking Overlay",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = currentContentScale,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+                )
+            }
+
+         Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = { peakingColor = peakingColor.next() },
+                    color = Color(0xCC1B1E17),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(
+                        text = peakingColor.label,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = peakingColor.badgeColor,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+
+                if (peakingColor != PeakingColor.OFF) {
+                    Surface(
+                        onClick = { peakingLevel = peakingLevel.next() },
+                        color = Color(0xCC1B1E17),
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Text(
+                            text = "靈敏度: ${peakingLevel.label}",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            color = Color(0xFFE3ECDC),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+                androidx.compose.animation.AnimatedVisibility(
                 visible = showZoomBadge,
                 enter = androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.fadeOut(),
@@ -264,6 +318,7 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
             }
         }
     } else if (preview == null) {
+
                 Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (photo.cacheFile != null && loadError == null) CircularProgressIndicator(Modifier.size(24.dp))
                     else Text(loadError ?: if (connected) tr(R.string.requesting_preview_20b1e) else tr(R.string.this_preview_is_not_cached_connect_to_the_back_c43ff), color = Color(0xFFC7D4C1))
@@ -434,4 +489,64 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
             OutlinedButton(onClick = { repo.writeCameraNotes(photo.path, copyright, note); close() }, enabled = isCurrentBackPhoto(photo, state) && !state.controlsBusy && !state.labMode) { Text(tr(R.string.writing_notes_to_back_18e71)) }
         }
     }, confirmButton = { TextButton(onClick = { repo.localNote(photo.path, note); close() }) { Text(tr(R.string.save_local_note_3fc9a)) } }, dismissButton = { TextButton(onClick = close) { Text(tr(R.string.cancel_4d0b4)) } })
+}
+private enum class PeakingColor(val label: String, val argb: Int, val badgeColor: Color) {
+    OFF("峰值: 關", 0x00000000, Color(0xFFA8B3A2)),
+    YELLOW("峰值: 黃", 0xFFFFEA00.toInt(), Color(0xFFFFEA00)),
+    RED("峰值: 紅", 0xFFFF1744.toInt(), Color(0xFFFF5252)),
+    WHITE("峰值: 白", 0xFFFFFFFF.toInt(), Color(0xFFFFFFFF));
+
+    fun next(): PeakingColor = entries[(ordinal + 1) % entries.size]
+}
+
+private enum class PeakingLevel(val label: String, val threshold: Int) {
+    LOW("低", 95),
+    MID("中", 65),
+    HIGH("高", 42);
+
+    fun next(): PeakingLevel = entries[(ordinal + 1) % entries.size]
+}
+
+private fun generateFocusPeakingBitmap(
+    source: android.graphics.Bitmap,
+    peakingColor: PeakingColor,
+    threshold: Int
+): android.graphics.Bitmap? {
+    if (peakingColor == PeakingColor.OFF) return null
+    val w = source.width
+    val h = source.height
+    if (w < 3 || h < 3) return null
+
+    val pixels = IntArray(w * h)
+    source.getPixels(pixels, 0, w, 0, 0, w, h)
+
+    val luma = IntArray(w * h) { i ->
+        val c = pixels[i]
+        val r = (c shr 16) and 0xFF
+        val g = (c shr 8) and 0xFF
+        val b = c and 0xFF
+        (r * 77 + g * 150 + b * 29) shr 8
+    }
+
+    val overlay = IntArray(w * h)
+    val colorInt = peakingColor.argb
+    val limit = threshold * threshold * 16
+
+    for (y in 1 until h - 1) {
+        val rowOffset = y * w
+        for (x in 1 until w - 1) {
+            val idx = rowOffset + x
+            val gx = -luma[idx - w - 1] + luma[idx - w + 1] -
+                     2 * luma[idx - 1] + 2 * luma[idx + 1] -
+                     luma[idx + w - 1] + luma[idx + w + 1]
+            val gy = -luma[idx - w - 1] - 2 * luma[idx - w] - luma[idx - w + 1] +
+                     luma[idx + w - 1] + 2 * luma[idx + w] + luma[idx + w + 1]
+
+            if (gx * gx + gy * gy > limit) {
+                overlay[idx] = colorInt
+            }
+        }
+    }
+
+    return android.graphics.Bitmap.createBitmap(overlay, w, h, android.graphics.Bitmap.Config.ARGB_8888)
 }
