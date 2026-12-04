@@ -210,7 +210,7 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
     val preview = loaded
     val zoomImage = if (backZoomMode) backZoomBitmap else null
     var peakingColor by remember(photo.path) { mutableStateOf(PeakingColor.YELLOW) }
-    var peakingLevel by remember(photo.path) { mutableStateOf(PeakingLevel.MID) }
+    var peakingLevel by remember(photo.path) { mutableStateOf(PeakingLevel.LOW) }
 
     if (zoomImage != null) {
         var zoomFullScreen by remember(photo.path) { mutableStateOf(false) }
@@ -257,12 +257,12 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
                 )
             }
 
-         Row(
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.End
             ) {
                 Surface(
                     onClick = { peakingColor = peakingColor.next() },
