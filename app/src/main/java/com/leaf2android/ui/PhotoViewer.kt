@@ -200,35 +200,70 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
                 TextButton(onClick = { repo.requestMetadata(photo.path) }, enabled = backEnabled, modifier = Modifier.testTag("gray-pick-read-metadata")) { Text(tr(R.string.gray_pick_read_metadata)) }
             }
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(MaterialTheme.shapes.medium).background(Color(0xFF080B08)).testTag("photo-canvas")) {
-            val preview = loaded
-            val zoomImage = if (backZoomMode) backZoomBitmap else null
-            if (zoomImage != null) {
-                var zoomFullScreen by remember(photo.path) { mutableStateOf(false) }
-                Box(Modifier.fillMaxSize().pointerInput(photo.path, zoomFullScreen) {
+        BoxWithConstraints(
+    Modifier
+        .weight(1f)
+        .fillMaxWidth()
+        .background(Color(0xFF080808))
+        .testTag("photo-canvas")
+) {
+    val preview = loaded
+    val zoomImage = if (backZoomMode) backZoomBitmap else null
+    if (zoomImage != null) {
+        var zoomFullScreen by remember(photo.path) { mutableStateOf(false) }
+        var showZoomBadge by remember(zoomImage) { mutableStateOf(true) }
+
+        LaunchedEffect(zoomImage) {
+            showZoomBadge = true
+            kotlinx.coroutines.delay(1500L)
+            showZoomBadge = false
+        }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(photo.path, zoomFullScreen) {
                     detectTapGestures(
                         onTap = { if (zoomFullScreen) zoomFullScreen = false else backZoomBitmap = null },
                         onDoubleTap = { zoomFullScreen = !zoomFullScreen }
                     )
-                }, contentAlignment = Alignment.Center) {
-                    Image(zoomImage.asImageBitmap(), "1:1 Focus View",
-                        if (zoomFullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
-                        contentScale = if (zoomFullScreen) ContentScale.Fit else ContentScale.Crop)
-                    Surface(color = Color(0xB8222A20), shape = MaterialTheme.shapes.extraSmall, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
-                   Text(
-                        if (zoomImage.width < 1000 || zoomImage.height < 1000) {
-                            "1:1 裁切 ${zoomImage.width}×${zoomImage.height}（機背回傳小圖）"
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                bitmap = zoomImage.asImageBitmap(),
+                contentDescription = "1:1 Focus View",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = if (zoomFullScreen) ContentScale.Crop else ContentScale.Fit,
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+            )
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showZoomBadge,
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(10.dp)
+            ) {
+                Surface(
+                    color = Color(0xB8272A20),
+                    shape = MaterialTheme.shapes.extraSmall
+                ) {
+                    Text(
+                        text = if (zoomImage.width < 1000 || zoomImage.height < 1000) {
+                            "1:1 裁切 ${zoomImage.width}×${zoomImage.height} (機背回傳小圖)"
                         } else {
                             "1:1 裁切 ${zoomImage.width}×${zoomImage.height}"
                         },
-                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         color = Color(0xFFE3ECDC),
                         style = MaterialTheme.typography.labelSmall
                     )
-                    }
                 }
-            } else if (preview == null)  {
+            }
+        }
+    } else if (preview == null) {
                 Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (photo.cacheFile != null && loadError == null) CircularProgressIndicator(Modifier.size(24.dp))
                     else Text(loadError ?: if (connected) tr(R.string.requesting_preview_20b1e) else tr(R.string.this_preview_is_not_cached_connect_to_the_back_c43ff), color = Color(0xFFC7D4C1))
