@@ -11,8 +11,8 @@ android {
         applicationId = "com.leaf2android"
         minSdk = 31
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3.2"
+        versionCode = 6
+        versionName = "0.3.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -25,9 +25,9 @@ android {
             val path = System.getenv("LEAF2ANDROID_KEYSTORE_PATH")
             if (!path.isNullOrBlank()) {
                 storeFile = file(path)
-                storePassword = System.getenv("LEAF2ANDROID_STORE_PASSWORD")
-                keyAlias = System.getenv("LEAF2ANDROID_KEY_ALIAS") ?: "leaf2android"
-                keyPassword = System.getenv("LEAF2ANDROID_KEY_PASSWORD")
+                storePassword = System.getenv("KEY_STORE_PASSWORD")
+                keyAlias = System.getenv("ALIAS") ?: "leafkey"
+                keyPassword = System.getenv("KEY_PASSWORD")
             }
         }
     }
