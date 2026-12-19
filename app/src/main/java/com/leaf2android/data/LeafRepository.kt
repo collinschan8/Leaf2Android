@@ -256,7 +256,7 @@ class LeafRepository(private val context: Context) {
         val frame = p.execute(Commands.currentTime).also { mergeCamera(it, p.encoding) }
         val actual = frame.value("CurrentTime", p.encoding.charset)?.let { runCatching { LocalDateTime.parse(it, CameraSystemControls.clockFormat) }.getOrNull() }
         if (actual != null && Duration.between(requested, actual).abs().seconds > 30) throw LocalizedIOException(msg(R.string.clock_write_not_confirmed))
-        mutable.update { it.copy(notice = msg(R.string.clock_write_confirmed)) }
+        mutable.update { it.copy(notice = msg(R.string.clock_confirmed)) }
     }
     fun writeDefaultNotes(annotation: String, copyright: String) = controls(msg(R.string.default_capture_notes)) { p ->
         p.execute(CameraSystemControls.notes(annotation, copyright))
