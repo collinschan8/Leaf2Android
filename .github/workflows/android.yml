@@ -46,14 +46,15 @@ jobs:
           python -m unittest discover -s tests -v
           if ($LASTEXITCODE -ne 0) { throw 'Research tests failed' }
       - name: Decode release keystore
-        if: ${{ secrets.SIGNING_KEY != '' }}
         shell: pwsh
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
-          $ksPath = Join-Path $env:RUNNER_TEMP 'leaf-release.jks'
-          [IO.File]::WriteAllBytes($ksPath, [Convert]::FromBase64String($env:SIGNING_KEY.Trim()))
-          "LEAF2ANDROID_KEYSTORE_PATH=$ksPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGNING_KEY)) {
+            $ksPath = Join-Path $env:RUNNER_TEMP 'leaf-release.jks'
+            [IO.File]::WriteAllBytes($ksPath, [Convert]::FromBase64String($env:SIGNING_KEY.Trim()))
+            "LEAF2ANDROID_KEYSTORE_PATH=$ksPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
       - name: Compile, lint, test and build signed Release APK
         shell: pwsh
         env:
