@@ -1,0 +1,21 @@
+name: Generate Release Keystore
+
+on:
+  workflow_dispatch:
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate JKS and Base64
+        run: |
+          keytool -genkeypair -v -keystore leaf-release.jks -keyalg RSA -keysize 2048 -validity 10950 -alias leafkey -storepass LeafValeo2026 -keypass LeafValeo2026 -dname "CN=LeafValeo, OU=Photo, O=Custom, L=HK, ST=HK, C=HK"
+          base64 -w 0 leaf-release.jks > leaf-base64.txt
+
+      - name: Upload Keystore Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: My-Leaf-Keystore
+          path: |
+            leaf-release.jks
+            leaf-base64.txt
