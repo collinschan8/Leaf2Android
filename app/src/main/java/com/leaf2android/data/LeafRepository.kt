@@ -567,20 +567,8 @@ class LeafRepository(private val context: Context) {
                 } else {
                     Commands.safe(path)
                     removedPaths.remove(path)
-                    mutable.update { s ->
-                        s.copy(
-                            photos = if (s.photos.any { it.path == path }) s.photos else s.photos + LeafPhoto(path),
-                            operation = msg(R.string.reading_1_s_d8014, path.substringAfterLast('/'))
-                        )
-                    }
-                    // 連拍防抖：若連續按快門，等停手 350ms 後只抓最新一張預覽，避免干擾內部緩衝寫卡
-                    autoPreviewDebounceJob?.cancel()
-                    autoPreviewDebounceJob = scope.launch {
-                        delay(350L)
-                        if (generation == current && state.value.connected) {
-                            enqueueImage(path)
-                        }
-                    }
+                    mutable.update { s -> s.copy(photos = if (s.photos.any { it.path == path }) s.photos else s.photos + LeafPhoto(path)) }
+                    enqueueImage(path)
                 }
             }
             "cameraparamchange", "camerashootsetupchangenotification" -> {
