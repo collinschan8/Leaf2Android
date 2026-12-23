@@ -46,6 +46,7 @@ class LeafRepository(private val context: Context) {
     private val removedPaths = mutableSetOf<String>()
     private var generation = 0
     private var syncQueued = false
+    private var autoPreviewDebounceJob: Job? = null
     private var imageReadError: UiText? = null
     private var labTouchedConnection = false
     private val labDirectory = File(context.cacheDir, "laboratory").apply { mkdirs() }
@@ -158,20 +159,27 @@ class LeafRepository(private val context: Context) {
             } finally { if (generation == current) { protocol?.close(); protocol = null }; transport.close() }
         }
     }
-    fun disconnect() {
+        fun disconnect() {
         generation++
         syncQueued = false
+        autoPreviewDebounceJob?.cancel(); autoPreviewDebounceJob = null
         actionScope.coroutineContext.cancelChildren()
         protocol?.close(); protocol = null
         connectionJob?.cancel(); connectionJob = null
         imageQueue?.close(); imageQueue = null; queued.clear()
         mutable.update { it.copy(phase = SessionPhase.DISCONNECTED, operation = UiText.Empty, received = 0, expected = 0, controlsBusy = false, connectionGeneration = null, labBusy = false, labCurrentId = null) }
     }
-    private fun fail(e: Throwable) {
+        private fun fail(e: Throwable) {
         if (state.value.phase in setOf(SessionPhase.FAILED, SessionPhase.DISCONNECTED)) return
-        val message = when (e) {
-            is SecurityException -> msg(R.string.nearby_devices_permission_was_revoked_grant_per_a7f2d)
-            is TimeoutCancellationException -> msg(R.string.bluetooth_connection_timed_out_enable_back_wire_06205)
+        val rawMsg = e.message.orEmpty()
+        val isSocketDead = rawMsg.contains("socket closed", true) ||
+            rawMsg.contains("bt socket", true) ||
+            rawMsg.contains("broken pipe", true) ||
+            rawMsg.contains("connection reset", true)
+        val message = when {
+            e is SecurityException -> msg(R.string.nearby_devices_permission_was_revoked_grant_per_a7f2d)
+            e is TimeoutCancellationException -> msg(R.string.bluetooth_connection_timed_out_enable_back_wire_06205)
+            isSocketDead -> UiText.raw("藍牙連線異常中斷（機背藍牙晶片狀態機已鎖死）：請先將數碼後背斷電重啟後，再重新連線。")
             else -> errorText(e, msg(R.string.the_bluetooth_session_was_interrupted_29fb2))
         }
         log("SESSION STOP $message")
@@ -559,8 +567,20 @@ class LeafRepository(private val context: Context) {
                 } else {
                     Commands.safe(path)
                     removedPaths.remove(path)
-                    mutable.update { s -> s.copy(photos = if (s.photos.any { it.path == path }) s.photos else s.photos + LeafPhoto(path)) }
-                    enqueueImage(path)
+                    mutable.update { s ->
+                        s.copy(
+                            photos = if (s.photos.any { it.path == path }) s.photos else s.photos + LeafPhoto(path),
+                            operation = msg(R.string.reading_1_s_d8014, path.substringAfterLast('/'))
+                        )
+                    }
+                    // 連拍防抖：若連續按快門，等停手 350ms 後只抓最新一張預覽，避免干擾內部緩衝寫卡
+                    autoPreviewDebounceJob?.cancel()
+                    autoPreviewDebounceJob = scope.launch {
+                        delay(350L)
+                        if (generation == current && state.value.connected) {
+                            enqueueImage(path)
+                        }
+                    }
                 }
             }
             "cameraparamchange", "camerashootsetupchangenotification" -> {
@@ -589,10 +609,30 @@ class LeafRepository(private val context: Context) {
     }
     private suspend fun receiveImage(p: LeafProtocol, path: String, current: Int) {
         mutable.update { it.copy(operation = msg(R.string.reading_1_s_d8014 , path.substringAfterLast('/')), received = 0, expected = 0) }
-        val frame = p.execute(Commands.image(path))
+        val retryDelays = longArrayOf(450L, 700L, 1000L, 1200L)
+        var frame: WireFrame? = null
+        var attempt = 0
+        while (true) {
+            try {
+                frame = p.execute(Commands.image(path))
+                break
+            } catch (e: Exception) {
+                if (e is CancellationException || current != generation || !p.isOpen) throw e
+                val errStr = e.message.orEmpty()
+                val isBackBusy = errStr.contains("0x02") || errStr.contains("busy", true)
+                if (isBackBusy && attempt < retryDelays.size) {
+                    val waitMs = retryDelays[attempt++]
+                    log("GETIMAGE BUSY (0x02) for $path, retry #$attempt in ${waitMs}ms")
+                    delay(waitMs)
+                } else {
+                    throw e
+                }
+            }
+        }
+        val validFrame = frame ?: return
         if (current != generation) return
-        if (frame.value("size") != null) throw LocalizedIOException(msg(R.string.the_back_enabled_an_unverified_packetized_size_9dd88))
-        val photo = withContext(Dispatchers.IO) { store.put(path, frame.attachment) }
+        if (validFrame.value("size") != null) throw LocalizedIOException(msg(R.string.the_back_enabled_an_unverified_packetized_size_9dd88))
+        val photo = withContext(Dispatchers.IO) { store.put(path, validFrame.attachment) }
         mutable.update { s ->
             val old = s.photos.firstOrNull { it.path == path }
             val updated = photo.copy(starred = old?.starred ?: false, localNote = old?.localNote ?: "", metadata = emptyMap(), deviceAddress = s.deviceAddress, connectionGeneration = current)
