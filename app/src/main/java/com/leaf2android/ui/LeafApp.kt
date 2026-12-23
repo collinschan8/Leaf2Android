@@ -96,11 +96,35 @@ fun LeafApp(
                                 Icon(item.icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(if (pda) item.classic else item.title)
                             }
                         }
-                        Surface(color = if (state.connected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(if (pda) 2.dp else 50.dp)) {
-                            Row(Modifier.clickable { pageName = Page.CONNECT.name }.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Bluetooth, null, Modifier.size(14.dp))
-                                Spacer(Modifier.width(5.dp)); Text(state.phase.label, style = MaterialTheme.typography.labelMedium)
+                        val badgeColor = when {
+                            state.backBusy -> MaterialTheme.colorScheme.errorContainer
+                            state.connected -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        val badgeContentColor = when {
+                            state.backBusy -> MaterialTheme.colorScheme.onErrorContainer
+                            state.connected -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            color = badgeColor,
+                            contentColor = badgeContentColor,
+                            shape = RoundedCornerShape(if (pda) 2.dp else 50.dp)
+                        ) {
+                            Row(
+                                Modifier.clickable { pageName = Page.CONNECT.name }.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    if (state.backBusy) Icons.Default.Sync else Icons.Default.Bluetooth,
+                                    null,
+                                    Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    if (state.backBusy) "${state.phase.label} · 忙碌" else state.phase.label,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
                             }
                         }
                     }
