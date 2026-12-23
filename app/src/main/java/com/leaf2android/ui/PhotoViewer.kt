@@ -100,7 +100,7 @@ fun PhotoViewer(photo: LeafPhoto, repo: LeafRepository, connected: Boolean, modi
     var backZoomBitmap by remember(photo.path, photo.connectionGeneration) { mutableStateOf<Bitmap?>(null) }
     val session by repo.state.collectAsStateWithLifecycle()
     val currentBackPhoto = connected && isCurrentBackPhoto(photo, session)
-    val backEnabled = currentBackPhoto && !session.controlsBusy && !session.labMode
+    val backEnabled = currentBackPhoto && !session.backBusy && !session.controlsBusy && !session.labMode
     val grayMapping = remember(photo.metadata, photo.sha256, photo.metadataPreviewSha256, session.camera, photo.width, photo.height) { photoGrayMapping(photo, session.camera) }
         val focusMapping = remember(grayMapping, session.camera, photo.width, photo.height) {
         grayMapping ?: run {
