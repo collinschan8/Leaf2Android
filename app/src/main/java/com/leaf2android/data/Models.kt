@@ -123,6 +123,7 @@ data class SessionState(
     val labEvents: List<String> = emptyList(),
 ) {
     val connected: Boolean get() = phase == SessionPhase.READY
+    val backBusy: Boolean get() = connected && (controlsBusy || labBusy || operation.isNotBlank() || expected > 0)
     val active: Boolean get() = phase in setOf(SessionPhase.CONNECTING, SessionPhase.SYNCING, SessionPhase.READY)
     val selected: LeafPhoto? get() = photos.firstOrNull { it.path == selectedPath }
     val currentIso: String? get() = runCatching {
