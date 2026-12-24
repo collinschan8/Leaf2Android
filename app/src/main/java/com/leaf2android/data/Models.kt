@@ -126,8 +126,17 @@ data class SessionState(
     val backBusy: Boolean get() = connected && (controlsBusy || labBusy)
     val active: Boolean get() = phase in setOf(SessionPhase.CONNECTING, SessionPhase.SYNCING, SessionPhase.READY)
     val selected: LeafPhoto? get() = photos.firstOrNull { it.path == selectedPath }
-    val currentIso: String? get() = runCatching {
-        if (shootingDialect == ShootSetupDialect.DP67) ShootingConfiguration.from(camera, shootingDialect).active?.get(ShootField.ISO)
+    val currentIso: String? get() = runCatching {enum class BatteryStatus { DC_POWER, LOW_VOLTAGE, NORMAL, UNKNOWN }
+    val batteryPercentRaw: Int? get() = camera.entries
+        .firstOrNull { it.key.equals("battery_percent", true) }
+        ?.value?.trim()?.toIntOrNull()
+    val batteryStatus: BatteryStatus get() = when (val pct = batteryPercentRaw) {
+        null -> BatteryStatus.UNKNOWN
+        -1, 0 -> BatteryStatus.DC_POWER
+        in Int.MIN_VALUE..-2 -> BatteryStatus.LOW_VOLTAGE
+        else -> BatteryStatus.NORMAL
+    }
+    if (shootingDialect == ShootSetupDialect.DP67) ShootingConfiguration.from(camera, shootingDialect).active?.get(ShootField.ISO)
         else DirectCameraSettings.from(camera)?.iso ?: ShootingConfiguration.from(camera).active?.get(ShootField.ISO)
     }.getOrNull()
 }
