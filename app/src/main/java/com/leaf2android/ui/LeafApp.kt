@@ -301,7 +301,7 @@ var starredOnly by rememberSaveable { mutableStateOf(false) }
 var sortName by rememberSaveable { mutableStateOf(false) }
 var folderOnly by rememberSaveable { mutableStateOf(false) }
 var selectionMode by rememberSaveable { mutableStateOf(false) }
-var selectedPaths by remember { mutableStateOf(setOf()) }
+var selectedPaths by remember { mutableStateOf(setOf<String>()) }
 var transferMode by remember { mutableStateOf<Boolean?>(null) } // false = Copy, true = Move, null = closed
 var targetFolderInput by rememberSaveable { mutableStateOf("./LEAF-DM/") }
 var confirmBatchDelete by remember { mutableStateOf(false) }
