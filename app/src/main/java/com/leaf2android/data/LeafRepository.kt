@@ -288,6 +288,11 @@ class LeafRepository(private val context: Context) {
         val fresh = syncControls(p)
         if (fresh.active != base) throw LocalizedIOException(msg(R.string.shooting_settings_changed))
         val requested = fresh.validateChanges(base, changes, sampledLight)
+        val targetCameraType = requested[ShootField.CAMERA_TYPE]
+        val allowedTypes = state.value.allowedCameraTypes
+        if (!targetCameraType.isNullOrBlank() && allowedTypes.isNotEmpty() && allowedTypes.none { it.equals(targetCameraType, true) }) {
+            throw LocalizedIOException(UiText.raw("不支援的相機類型「$targetCameraType」，機背合法清單為：${allowedTypes.joinToString(", ")}"))
+        }
         changes[ShootField.FOLDER]?.let { listed(p, it) }
         log("CONTROL ShootSetup WRITE_ACK dialect=${fresh.dialect}")
         p.execute(ControlCommands.shootSetup(requested, fresh.globals, fresh.dialect))
