@@ -261,17 +261,38 @@ Text(p.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow
 }
 }
 }
-@Composable private fun PhotoRow(photo: LeafPhoto, selected: Boolean, click: () -> Unit, star: () -> Unit) {
-Surface(shape = MaterialTheme.shapes.small, color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-modifier = Modifier.fillMaxWidth().clickable(onClick = click)) {
+@Composable private fun PhotoRow(
+photo: LeafPhoto,
+selected: Boolean,
+click: () -> Unit,
+star: () -> Unit,
+selectionMode: Boolean = false,
+checked: Boolean = false,
+onToggleCheck: () -> Unit = {},
+) {
+Surface(
+shape = MaterialTheme.shapes.small,
+color = when {
+selectionMode && checked -> MaterialTheme.colorScheme.secondaryContainer
+selected -> MaterialTheme.colorScheme.primaryContainer
+else -> MaterialTheme.colorScheme.surface
+},
+modifier = Modifier.fillMaxWidth().clickable { if (selectionMode) onToggleCheck() else click() }
+) {
 Row(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+if (selectionMode) {
+Checkbox(checked = checked, onCheckedChange = { onToggleCheck() })
+Spacer(Modifier.width(4.dp))
+}
 Icon(if (photo.cacheFile != null) Icons.Default.Image else Icons.Default.CloudDownload, null, Modifier.size(22.dp))
 Column(Modifier.weight(1f).padding(start = 10.dp)) {
 Text(photo.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 Text(if (photo.cacheFile != null) "${photo.width} × ${photo.height} · ${formatBytes(photo.bytes)}" else tr(R.string.tap_to_read_preview_from_the_back_92bbe),
 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+if (!selectionMode) {
 IconButton(onClick = star) { Icon(if (photo.starred) Icons.Default.Star else Icons.Default.StarBorder, tr(R.string.local_flag_fdc55)) }
+}
 }
 }
 }
@@ -279,33 +300,183 @@ IconButton(onClick = star) { Icon(if (photo.starred) Icons.Default.Star else Ico
 var starredOnly by rememberSaveable { mutableStateOf(false) }
 var sortName by rememberSaveable { mutableStateOf(false) }
 var folderOnly by rememberSaveable { mutableStateOf(false) }
+var selectionMode by rememberSaveable { mutableStateOf(false) }
+var selectedPaths by remember { mutableStateOf(setOf()) }
+var transferMode by remember { mutableStateOf<Boolean?>(null) } // false = Copy, true = Move, null = closed
+var targetFolderInput by rememberSaveable { mutableStateOf("./LEAF-DM/") }
+var confirmBatchDelete by remember { mutableStateOf(false) }
+var folderToDelete by remember { mutableStateOf<String?>(null) }
+val folderPaths = state.entries.map { it.path }.toSet()
+val photos = state.photos.filter { (!starredOnly || it.starred) && (!folderOnly || it.path in folderPaths) }
+.let { if (sortName) it.sortedBy { p -> p.name.lowercase() } else it.sortedByDescending { p -> p.receivedAt } }
+val activeSelected = selectedPaths.intersect(photos.map { it.path }.toSet())
 SectionTitle(tr(R.string.photos_and_folders_8ed09), tr(R.string.back_folders_and_phone_preview_cache_d3018)) {
+Row(verticalAlignment = Alignment.CenterVertically) {
+if (state.connected && photos.isNotEmpty()) {
+FilterChip(
+selected = selectionMode,
+onClick = {
+selectionMode = !selectionMode
+if (!selectionMode) selectedPaths = emptySet()
+},
+label = { Text(if (selectionMode) "取消多選" else "多選") },
+leadingIcon = { Icon(if (selectionMode) Icons.Default.Close else Icons.Default.CheckBox, null, Modifier.size(16.dp)) }
+)
+Spacer(Modifier.width(4.dp))
+}
 IconButton(onClick = { repo.browse(state.folder) }, enabled = state.connected) { Icon(Icons.Default.Refresh, tr(R.string.refresh_back_folder_0b9d3)) }
 }
+}
 Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-IconButton(onClick = { repo.browse(state.folder.trimEnd('/').substringBeforeLast('/', ".") + "/") }, enabled = state.connected && state.folder != "./") {
+IconButton(onClick = {
+selectionMode = false
+selectedPaths = emptySet()
+repo.browse(state.folder.trimEnd('/').substringBeforeLast('/', ".") + "/")
+}, enabled = state.connected && state.folder != "./") {
 Icon(Icons.Default.ArrowUpward, tr(R.string.parent_folder_3b1c7))
 }
 Text(state.folder, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
 }
+if (selectionMode) {
+Surface(
+color = MaterialTheme.colorScheme.surfaceContainer,
+shape = MaterialTheme.shapes.small,
+modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+) {
+Row(
+Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+verticalAlignment = Alignment.CenterVertically,
+horizontalArrangement = Arrangement.spacedBy(8.dp)
+) {
+Text("已選 ${activeSelected.size} 項", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+TextButton(onClick = {
+selectedPaths = if (activeSelected.size == photos.size) emptySet() else photos.map { it.path }.toSet()
+}) {
+Text(if (activeSelected.size == photos.size) "全不選" else "全選")
+}
+OutlinedButton(
+onClick = { transferMode = false },
+enabled = activeSelected.isNotEmpty() && !state.backBusy,
+contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+) { Text("複製") }
+OutlinedButton(
+onClick = { transferMode = true },
+enabled = activeSelected.isNotEmpty() && !state.backBusy,
+contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+) { Text("移動") }
+Button(
+onClick = { confirmBatchDelete = true },
+enabled = activeSelected.isNotEmpty() && !state.backBusy,
+colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+) { Text("刪除") }
+}
+}
+} else {
 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 item { FilterChip(starredOnly, { starredOnly = !starredOnly }, label = { Text(tr(R.string.flagged_d1e3d)) }) }
 item { FilterChip(sortName, { sortName = !sortName }, label = { Text(if (sortName) tr(R.string.sort_by_name_390c0) else tr(R.string.recently_received_24dd1)) }) }
 item { FilterChip(folderOnly, { folderOnly = !folderOnly }, label = { Text(tr(R.string.current_folder_only_8d5bc)) }) }
 }
-val folderPaths = state.entries.map { it.path }.toSet()
-val photos = state.photos.filter { (!starredOnly || it.starred) && (!folderOnly || it.path in folderPaths) }
-.let { if (sortName) it.sortedBy { p -> p.name.lowercase() } else it.sortedByDescending { p -> p.receivedAt } }
+}
 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
 items(state.entries.filter { it.isDirectory }, key = { it.path }) { folder ->
-OutlinedCard(onClick = { repo.browse(folder.path) }, enabled = state.connected, modifier = Modifier.fillMaxWidth()) {
-Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-Icon(Icons.Default.Folder, null); Text(folder.name, Modifier.padding(start = 12.dp))
+OutlinedCard(onClick = {
+selectionMode = false
+selectedPaths = emptySet()
+repo.browse(folder.path)
+}, enabled = state.connected, modifier = Modifier.fillMaxWidth()) {
+Row(Modifier.padding(start = 15.dp, top = 8.dp, bottom = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+Icon(Icons.Default.Folder, null)
+Text(folder.name, Modifier.weight(1f).padding(start = 12.dp))
+if (state.connected && !folder.name.equals("LeafDB", ignoreCase = true)) {
+IconButton(
+onClick = { folderToDelete = folder.path },
+enabled = !state.backBusy
+) {
+Icon(Icons.Default.DeleteOutline, contentDescription = "刪除資料夾")
 }
 }
 }
-items(photos, key = { it.path }) { p -> PhotoRow(p, p.path == state.selectedPath, { repo.select(p.path); viewPhoto() }, { repo.star(p.path) }) }
+}
+}
+items(photos, key = { it.path }) { p ->
+PhotoRow(
+photo = p,
+selected = p.path == state.selectedPath,
+click = { repo.select(p.path); viewPhoto() },
+star = { repo.star(p.path) },
+selectionMode = selectionMode,
+checked = p.path in activeSelected,
+onToggleCheck = {
+selectedPaths = if (p.path in selectedPaths) selectedPaths - p.path else selectedPaths + p.path
+}
+)
+}
 if (photos.isEmpty()) item { Text(tr(R.string.no_photos_yet_connect_and_refresh_back_folders_c17b2), Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+transferMode?.let { isMove ->
+AlertDialog(
+onDismissRequest = { transferMode = null },
+title = { Text(if (isMove) "批次移動 ${activeSelected.size} 張相片" else "批次複製 ${activeSelected.size} 張相片") },
+text = {
+Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+Text("請輸入數碼後背 CF 卡目標資料夾路徑（例如 ./LEAF-DM/ 或 ./BACKUP/）：", style = MaterialTheme.typography.bodySmall)
+OutlinedTextField(
+value = targetFolderInput,
+onValueChange = { targetFolderInput = it },
+singleLine = true,
+modifier = Modifier.fillMaxWidth()
+)
+}
+},
+confirmButton = {
+TextButton(onClick = {
+val dest = if (targetFolderInput.endsWith('/')) targetFolderInput else "$targetFolderInput/"
+repo.batchCopyOrMovePhotos(activeSelected.toList(), dest, isMove)
+transferMode = null
+selectionMode = false
+selectedPaths = emptySet()
+}) { Text(if (isMove) "確認移動" else "確認複製") }
+},
+dismissButton = {
+TextButton(onClick = { transferMode = null }) { Text("取消") }
+}
+)
+}
+if (confirmBatchDelete) {
+AlertDialog(
+onDismissRequest = { confirmBatchDelete = false },
+title = { Text("確認批次刪除 ${activeSelected.size} 張相片？") },
+text = { Text("此操作會直接從數碼後背 CF 卡永久刪除所選的 .mos 原始檔案與本地快取，無法復原。") },
+confirmButton = {
+TextButton(onClick = {
+repo.batchDeletePhotos(activeSelected.toList())
+confirmBatchDelete = false
+selectionMode = false
+selectedPaths = emptySet()
+}) { Text("永久刪除", color = MaterialTheme.colorScheme.error) }
+},
+dismissButton = {
+TextButton(onClick = { confirmBatchDelete = false }) { Text("取消") }
+}
+)
+}
+folderToDelete?.let { targetDir ->
+AlertDialog(
+onDismissRequest = { folderToDelete = null },
+title = { Text("刪除資料夾？") },
+text = { Text("確定要刪除「$targetDir」嗎？\n系統會先自動清空資料夾內的所有 .mos 檔案，再移除該資料夾（若內含子資料夾或其他格式檔案則會中止）。") },
+confirmButton = {
+TextButton(onClick = {
+repo.removeDirectory(targetDir, autoClearMos = true)
+folderToDelete = null
+}) { Text("確認刪除", color = MaterialTheme.colorScheme.error) }
+},
+dismissButton = {
+TextButton(onClick = { folderToDelete = null }) { Text("取消") }
+}
+)
 }
 }
 @Composable private fun ConnectionPage(
