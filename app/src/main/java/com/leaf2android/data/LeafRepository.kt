@@ -466,11 +466,55 @@ class LeafRepository(private val context: Context) {
         val command = ControlCommands.makeDirectory(parent, name)
         requireUnused(p, parent, name); command
     }
-    fun removeDirectory(path: String) = fileAction(parentOf(path), { entries -> entries.none { it.path.trimEnd('/') == path.trimEnd('/') } }) { p ->
-        val command = ControlCommands.removeDirectory(path)
-        if (listed(p, path).isNotEmpty()) throw LocalizedIOException(msg(R.string.back_folder_not_empty))
-        command
+    fun removeDirectory(path: String, autoClearMos: Boolean = true) = fileAction(
+        parentOf(path),
+        { entries -> entries.none { it.path.trimEnd('/') == path.trimEnd('/') } }
+    ) { p ->
+        val children = listed(p, path)
+        if (children.isNotEmpty()) {
+            val hasSubDir = children.any { it.isDirectory }
+            val nonMosFiles = children.filter { !it.isDirectory && !it.name.endsWith(".mos", ignoreCase = true) }
+            if (!autoClearMos || hasSubDir || nonMosFiles.isNotEmpty()) {
+                throw LocalizedIOException(msg(R.string.back_folder_not_empty))
+            }
+            for (file in children) {
+                p.execute(ControlCommands.deleteImage(file.path))
+                removeVerifiedPhoto(file.path)
+            }
+        }
+        ControlCommands.removeDirectory(path)
     }
+    fun batchCopyOrMovePhotos(paths: List<String>, targetFolder: String, move: Boolean) = controls(msg(R.string.updating_back_files)) { p ->
+        if (paths.isEmpty()) return@controls
+        val targetEntries = listed(p, targetFolder)
+        for (path in paths) {
+            requireCurrentPhoto(path)
+            val name = path.substringAfterLast('/')
+            if (targetEntries.any { !it.isDirectory && it.name.equals(name, true) }) {
+                throw LocalizedIOException(msg(R.string.back_name_already_exists))
+            }
+            p.execute(ControlCommands.transferImage(path, targetFolder, move))
+            if (move) {
+                val targetPath = CameraPaths.child(targetFolder, name, false)
+                removeVerifiedPhoto(path, targetPath)
+                enqueueImage(targetPath)
+            }
+        }
+        readFolder(p, if (move) parentOf(paths.first()) else targetFolder)
+        mutable.update { it.copy(notice = msg(R.string.back_file_action_acknowledged)) }
+    }
+
+    fun batchDeletePhotos(paths: List<String>) = controls(msg(R.string.updating_back_files)) { p ->
+        if (paths.isEmpty()) return@controls
+        for (path in paths) {
+            requireCurrentPhoto(path)
+            p.execute(ControlCommands.deleteImage(path))
+            removeVerifiedPhoto(path)
+        }
+        readFolder(p, parentOf(paths.first()))
+        mutable.update { it.copy(notice = msg(R.string.back_file_action_acknowledged)) }
+    }
+
     fun renameDirectory(path: String, name: String) = fileAction(parentOf(path), { entries -> entries.any { it.isDirectory && it.name == name } && entries.none { it.path == path } }) { p ->
         val command = ControlCommands.renameDirectory(path, name)
         requireUnused(p, parentOf(path), name); command
